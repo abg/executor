@@ -2,7 +2,7 @@ package transformer
 
 import "code.cloudfoundry.org/bbs/models"
 
-func envoyRunAction(envoyArgs []string) models.RunAction {
+func envoyRunAction(envoyArgs []string, egressProxyEnabled bool) models.RunAction {
 	envoyArgs = append(envoyArgs, "--id-creds",
 		"C:\\etc\\cf-assets\\envoy_config\\sds-id-cert-and-key.yaml",
 		"--c2c-creds",

@@ -2,6 +2,7 @@ package containerstore
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -61,6 +62,19 @@ var (
 	SupportedCipherSuites = []string{"ECDHE-RSA-AES256-GCM-SHA384", "ECDHE-RSA-AES128-GCM-SHA256"}
 )
 
+// RoutableFoundation maps a remote foundation's system domain to a tcp-router
+// endpoint and its CA certificates. Written into each container's config dir so
+// service-gateway-setup can build the Envoy egress listeners at container start.
+type RoutableFoundation struct {
+	Domain                string   `json:"domain"`
+	TCPRouterAddr         string   `json:"tcp_router_addr"`
+	TrustedCACertificates []string `json:"trusted_ca_certificates"`
+}
+
+type ServiceGatewayConfig struct {
+	RoutableFoundations []RoutableFoundation `json:"routable_foundations"`
+}
+
 var dummyRunner = func(credRotatedChan <-chan Credential) ifrit.Runner {
 	return ifrit.RunFunc(func(signals <-chan os.Signal, ready chan<- struct{}) error {
 		close(ready)
@@ -88,6 +102,9 @@ type ProxyConfigHandler struct {
 	adsServers []string
 
 	http2Enabled bool
+
+	egressProxyEnabled  bool
+	routableFoundations []RoutableFoundation
 }
 
 type NoopProxyConfigHandler struct{}
@@ -132,6 +149,8 @@ func NewProxyConfigHandler(
 	reloadClock clock.Clock,
 	adsServers []string,
 	http2Enabled bool,
+	egressProxyEnabled bool,
+	routableFoundations []RoutableFoundation,
 ) *ProxyConfigHandler {
 	return &ProxyConfigHandler{
 		logger:                             logger.Session("proxy-manager"),
@@ -144,6 +163,8 @@ func NewProxyConfigHandler(
 		reloadClock:                        reloadClock,
 		adsServers:                         adsServers,
 		http2Enabled:                       http2Enabled,
+		egressProxyEnabled:                 egressProxyEnabled,
+		routableFoundations:                routableFoundations,
 	}
 }
 
@@ -224,6 +245,18 @@ func (p *ProxyConfigHandler) CreateDir(logger lager.Logger, container executor.C
 	err := os.MkdirAll(proxyConfigDir, 0755)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if p.egressProxyEnabled {
+		gwConfig := ServiceGatewayConfig{RoutableFoundations: p.routableFoundations}
+		data, err := json.Marshal(gwConfig)
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshaling service-gateway-config: %w", err)
+		}
+		configPath := filepath.Join(proxyConfigDir, "service-gateway-config.json")
+		if err := os.WriteFile(configPath, data, 0644); err != nil {
+			return nil, nil, fmt.Errorf("writing service-gateway-config: %w", err)
+		}
 	}
 
 	return mounts, nil, nil

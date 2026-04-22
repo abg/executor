@@ -101,8 +101,10 @@ type ExecutorConfig struct {
 	DeclarativeHealthcheckPath            string                `json:"declarative_healthcheck_path,omitempty"`
 	DeleteWorkPoolSize                    int                   `json:"delete_work_pool_size,omitempty"`
 	DiskMB                                string                `json:"disk_mb,omitempty"`
-	EnableContainerProxy                  bool                  `json:"enable_container_proxy,omitempty"`
-	EnableContainerProxyHealthChecks      bool                  `json:"enable_container_proxy_healthcheck,omitempty"`
+	EgressProxyEnabled                    bool                                    `json:"egress_proxy_enabled,omitempty"`
+	EnableContainerProxy                  bool                                    `json:"enable_container_proxy,omitempty"`
+	EnableContainerProxyHealthChecks      bool                                    `json:"enable_container_proxy_healthcheck,omitempty"`
+	RoutableFoundations                   []containerstore.RoutableFoundation     `json:"routable_foundations,omitempty"`
 	DeclarativeHealthCheckDefaultTimeout  durationjson.Duration `json:"declarative_healthcheck_default_timeout,omitempty"`
 	EnableHealtcheckMetrics               bool                  `json:"enable_healthcheck_metrics,omitempty"`
 	EnableUnproxiedPortMappings           bool                  `json:"enable_unproxied_port_mappings"`
@@ -268,6 +270,7 @@ func Initialize(
 		config.EnableContainerProxyHealthChecks,
 		time.Duration(config.ProxyHealthCheckInterval),
 		time.Duration(config.DeclarativeHealthCheckDefaultTimeout),
+		config.EgressProxyEnabled,
 	)
 
 	hub := event.NewHub()
@@ -309,6 +312,8 @@ func Initialize(
 			clock,
 			config.ContainerProxyADSServers,
 			config.ProxyEnableHttp2,
+			config.EgressProxyEnabled,
+			config.RoutableFoundations,
 		)
 	} else {
 		proxyConfigHandler = containerstore.NewNoopProxyConfigHandler()
@@ -573,7 +578,7 @@ func initializeTransformer(
 	enableProxyHealthChecks bool,
 	proxyHealthCheckInterval time.Duration,
 	declarativeHealthCheckDefaultTimeout time.Duration,
-
+	egressProxyEnabled bool,
 ) transformer.Transformer {
 	var options []transformer.Option
 	compressor := compressor.NewTgz()
@@ -588,6 +593,10 @@ func initializeTransformer(
 
 	if enableContainerProxy {
 		options = append(options, transformer.WithContainerProxy(drainWait))
+
+		if egressProxyEnabled {
+			options = append(options, transformer.WithEgressProxy())
+		}
 
 		if enableProxyHealthChecks {
 			options = append(options, transformer.WithProxyLivenessChecks(proxyHealthCheckInterval))

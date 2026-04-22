@@ -68,6 +68,7 @@ type transformer struct {
 	drainWait                        time.Duration
 	enableContainerProxyHealthChecks bool
 	proxyHealthCheckInterval         time.Duration
+	egressProxyEnabled               bool
 
 	postSetupHook []string
 	postSetupUser string
@@ -97,6 +98,12 @@ func WithContainerProxy(drainWait time.Duration) Option {
 	return func(t *transformer) {
 		t.useContainerProxy = true
 		t.drainWait = drainWait
+	}
+}
+
+func WithEgressProxy() Option {
+	return func(t *transformer) {
+		t.egressProxyEnabled = true
 	}
 }
 
@@ -1001,7 +1008,7 @@ func (t *transformer) transformContainerProxyStep(
 		"--log-level", "critical",
 	}
 
-	runAction := envoyRunAction(envoyArgs)
+	runAction := envoyRunAction(envoyArgs, t.egressProxyEnabled)
 
 	sidecar := steps.Sidecar{
 		Image:      garden.ImageRef{URI: t.sidecarRootFS},

@@ -130,6 +130,8 @@ var _ = Describe("ProxyConfigHandler", func() {
 			reloadClock,
 			adsServers,
 			http2Enabled,
+			false,
+			nil,
 		)
 		Eventually(rotatingCredChan).Should(BeSent(containerstore.Credential{
 			Cert: "some-cert",
